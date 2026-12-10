@@ -1,4 +1,6 @@
-# D-Star / YSF / M17 Bridge
+# DV-Bridge
+
+**D-Star / YSF / M17 voice bridge**
 
 A native Windows program that links reflectors on three digital-voice networks and
 relays voice between them in real time:
@@ -32,7 +34,7 @@ Written in C++ for Win32/Winsock, no installer, no runtime dependencies
 
 ## Using it
 
-1. Run `BridgeGui.exe`.
+1. Run `DV-Bridge.exe`.
 2. In **Dongle COM Port** enter the AMBEServer as `host:port`, e.g.
    `192.168.3.27:2460` (the other two ports are derived from it).
 3. Enter **your callsign**.

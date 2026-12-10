@@ -52,7 +52,7 @@ bool MainWindow::Create(HINSTANCE hInstance, int nCmdShow) {
     wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
     RegisterClassExW(&wc);
 
-    m_hwnd = CreateWindowExW(0, kWindowClassName, L"D-Star / YSF / M17 Bridge", WS_OVERLAPPEDWINDOW,
+    m_hwnd = CreateWindowExW(0, kWindowClassName, L"DV-Bridge  -  D-Star / YSF / M17", WS_OVERLAPPEDWINDOW,
                               CW_USEDEFAULT, CW_USEDEFAULT, 740, 640, nullptr, nullptr, hInstance, this);
     if (m_hwnd == nullptr) {
         return false;
