@@ -78,9 +78,10 @@ Output is in `bin\x64\Release`. Projects:
 
 ## Status
 
-D-Star <-> YSF has been used on the air. M17 support is new and has had less
-testing; reports welcome. Not supported yet: DCS / REF / XLX on the D-Star
-side, M17 voice+data (1600) and encrypted/signed M17 streams (these are skipped).
+D-Star, YSF and M17 have all been used on the air, in every direction, through a
+three-way bridge. Reports and bug reports are welcome. Not supported yet:
+DCS / REF / XLX on the D-Star side, M17 voice+data (1600) and encrypted/signed
+M17 streams (these are skipped).
 
 ## Licence and credits
 
