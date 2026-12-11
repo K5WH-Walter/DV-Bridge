@@ -1,9 +1,11 @@
 ﻿#include "MainWindow.h"
 
 #include <commctrl.h>
+#include <shellapi.h>
 
 #include "../BridgeCore/Common/Logger.h"
 #include "../BridgeCore/DStar/DExtraClient.h"
+#include "Version.h"
 #include "resource.h"
 
 #pragma comment(lib, "comctl32.lib")
@@ -39,7 +41,7 @@ const wchar_t* StateName(Bridge::BridgeState state) {
 bool MainWindow::Create(HINSTANCE hInstance, int nCmdShow) {
     m_hInstance = hInstance;
 
-    INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_STANDARD_CLASSES};
+    INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_STANDARD_CLASSES | ICC_LINK_CLASS};
     InitCommonControlsEx(&icc);
 
     WNDCLASSEXW wc{};
@@ -52,7 +54,8 @@ bool MainWindow::Create(HINSTANCE hInstance, int nCmdShow) {
     wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
     RegisterClassExW(&wc);
 
-    m_hwnd = CreateWindowExW(0, kWindowClassName, L"DV-Bridge  -  D-Star / YSF / M17", WS_OVERLAPPEDWINDOW,
+    m_hwnd = CreateWindowExW(0, kWindowClassName, L"DV-Bridge v" DVB_VERSION_WSTRING L"  -  D-Star / YSF / M17  -  K5WH",
+                              WS_OVERLAPPEDWINDOW,
                               CW_USEDEFAULT, CW_USEDEFAULT, 740, 640, nullptr, nullptr, hInstance, this);
     if (m_hwnd == nullptr) {
         return false;
@@ -109,6 +112,7 @@ LRESULT MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 PostMessageW(g_activeWindowForLogSink->m_hwnd, WM_APP_LOG, static_cast<WPARAM>(level),
                              reinterpret_cast<LPARAM>(heapMessage));
             });
+            Bridge::Logger::Instance().Info(L"DV-Bridge v" DVB_VERSION_WSTRING L" by K5WH  -  questions: www.k5wh.net/zoom");
             return 0;
 
         case WM_APP_LOG: {
@@ -128,6 +132,15 @@ LRESULT MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_APP_M17_LIST:
             PopulateM17Reflectors(SelectedM17ReflectorName());
             return 0;
+
+        case WM_NOTIFY: {
+            auto* header = reinterpret_cast<NMHDR*>(lParam);
+            if (header->idFrom == IDC_CONTACT_LINK && (header->code == NM_CLICK || header->code == NM_RETURN)) {
+                ShellExecuteW(hwnd, L"open", L"" DVB_CONTACT_URL, nullptr, nullptr, SW_SHOWNORMAL);
+                return 0;
+            }
+            break;
+        }
 
         case WM_COMMAND:
             if (LOWORD(wParam) == IDC_CONNECT_BUTTON) {
@@ -243,7 +256,27 @@ void MainWindow::CreateControls(HWND hwnd, HINSTANCE hInstance) {
     m_disconnectButton = button(L"Disconnect", 120, 258, 100, 28, IDC_DISCONNECT_BUTTON);
     EnableWindow(m_disconnectButton, FALSE);
 
-    m_statusStatic = CreateWindowExW(0, L"STATIC", L"Status: Idle", WS_CHILD | WS_VISIBLE | SS_LEFT, 240, 264, 380,
+    // Identity + help link, pinned bottom-right of the control area (same idea as FlexDV).
+    {
+        HWND byLine = CreateWindowExW(0, L"STATIC", L"DV-Bridge v" DVB_VERSION_WSTRING L"  by K5WH",
+                                       WS_CHILD | WS_VISIBLE | SS_LEFT, 470, 256, 240, 18, hwnd,
+                                       reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_CONTACT_LABEL)), hInstance,
+                                       nullptr);
+        LOGFONTW lf{};
+        if (GetObjectW(GetStockObject(DEFAULT_GUI_FONT), sizeof(lf), &lf)) {
+            lf.lfWeight = FW_BOLD;
+            m_boldFont = CreateFontIndirectW(&lf);
+            if (m_boldFont) SendMessageW(byLine, WM_SETFONT, reinterpret_cast<WPARAM>(m_boldFont), TRUE);
+        }
+        HWND link = CreateWindowExW(0, WC_LINK,
+                                     L"questions: <a href=\"" L"" DVB_CONTACT_URL L"\">www.k5wh.net/zoom</a>",
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP, 470, 276, 240, 18, hwnd,
+                                     reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_CONTACT_LINK)), hInstance,
+                                     nullptr);
+        (void)link;
+    }
+
+    m_statusStatic = CreateWindowExW(0, L"STATIC", L"Status: Idle", WS_CHILD | WS_VISIBLE | SS_LEFT, 240, 264, 220,
                                       20, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_STATUS_STATIC)),
                                       hInstance, nullptr);
 
@@ -477,6 +510,10 @@ void MainWindow::OnDisconnectClicked() {
 
 void MainWindow::OnDestroy() {
     OnDisconnectClicked();
+    if (m_boldFont) {
+        DeleteObject(m_boldFont);
+        m_boldFont = nullptr;
+    }
     if (g_activeWindowForLogSink == this) {
         g_activeWindowForLogSink = nullptr;
         Bridge::Logger::Instance().SetSink(nullptr);

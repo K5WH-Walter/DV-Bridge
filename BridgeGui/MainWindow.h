@@ -43,6 +43,7 @@ private:
     std::wstring GetEditText(HWND edit) const;
     void SetEditText(HWND edit, const std::wstring& text) const;
 
+    HFONT m_boldFont = nullptr;
     HWND m_hwnd = nullptr;
     HINSTANCE m_hInstance = nullptr;
 

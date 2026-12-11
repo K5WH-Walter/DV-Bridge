@@ -38,6 +38,26 @@ constexpr auto kDrainTimeout = seconds(8);
 constexpr auto kLoopHold = seconds(4);
 constexpr auto kMaxTransmission = std::chrono::minutes(5);
 
+// D-Star callsigns may only hold A-Z, 0-9 and '/'. M17 (and YSF) stations often
+// carry an SSID or module tag after a '-' or space ("K5WH-7", "K5WH B"); sent
+// as-is, strict D-Star gateways drop the stream. Split it: the base call goes in
+// MY, the tag (letters/digits only, 4 chars max) in the MY suffix field.
+void SplitForDStar(const std::string& caller, std::string& base, std::string& tag) {
+    base.clear();
+    tag.clear();
+    size_t i = 0;
+    while (i < caller.size() && (caller[i] == ' ' || caller[i] == '-')) ++i; // leading junk
+    for (; i < caller.size(); ++i) {
+        char ch = static_cast<char>(std::toupper(static_cast<unsigned char>(caller[i])));
+        if (ch == '-' || ch == ' ') break;
+        if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '/') base.push_back(ch);
+    }
+    for (; i < caller.size() && tag.size() < 4; ++i) {
+        char ch = static_cast<char>(std::toupper(static_cast<unsigned char>(caller[i])));
+        if (std::isalnum(static_cast<unsigned char>(ch))) tag.push_back(ch);
+    }
+}
+
 // "K5WH", "k5wh-b", "K5WH /P" -> "K5WH": the base callsign, for comparing callers.
 std::string BaseCall(const std::string& s) {
     std::string out;
@@ -612,8 +632,11 @@ void BridgeEngine::SendDStarHeader(const std::string& lookedUpCallsign) {
         header.myCall1 = DStar::PadCallsign8(m_ourCallsign);
         header.myCall2 = DStar::PadCallsign4(tail);
     } else {
-        header.myCall1 = DStar::PadCallsign8(m_callerRaw);
-        header.myCall2 = DStar::PadCallsign4("");
+        std::string base, tag;
+        SplitForDStar(m_callerRaw, base, tag);
+        if (base.empty()) base = m_ourCallsign; // nothing usable in the source name
+        header.myCall1 = DStar::PadCallsign8(base);
+        header.myCall2 = DStar::PadCallsign4(tag);
     }
     auto text = [](const auto& chars) {
         std::wstring w;
