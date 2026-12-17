@@ -11,13 +11,17 @@
 
 namespace Bridge {
 
-// The three networks the bridge joins.
+// The networks the bridge joins.
 enum class Link {
     DStar = 0,
     Ysf = 1,
     M17 = 2,
+    EchoLink = 3,
+    AllStar = 4,
 };
-constexpr int kLinkCount = 3;
+constexpr int kLinkCount = 5;
+constexpr int kFirstPcmLink = 3; // EchoLink and AllStar carry plain 8 kHz audio (the client does its own GSM / mu-law)
+constexpr bool IsPcmLink(Link link) { return static_cast<int>(link) >= kFirstPcmLink; }
 constexpr uint32_t LinkBit(Link link) { return 1u << static_cast<int>(link); }
 
 // The voice format a frame is carried in on the wire.
@@ -26,7 +30,9 @@ enum class AudioFormat {
     YsfVdMode1, // 9 bytes, AMBE+2 3600x2450 (YSF "DN")
     YsfVdMode2, // 7 bytes, AMBE+2 2450, no internal FEC (YSF "VW")
     M17,        // 8 bytes, Codec 2 3200 (software)
+    Pcm,        // 320 bytes: 160 samples of 8 kHz 16-bit little-endian PCM (EchoLink, AllStar)
 };
+constexpr size_t kPcmFrameBytes = 320;
 
 // What the bridge transmits toward YSF (received YSF traffic may be either mode).
 constexpr VocoderProfile kYsfTransmitProfile = VocoderProfile::YsfVdMode2;
@@ -47,7 +53,7 @@ struct TranscodeJob {
 
 struct TranscodeResult {
     Link dest = Link::DStar;
-    ByteBuffer destBits; // 9 bytes D-Star / 7 bytes YSF Mode 2 / 8 bytes M17
+    ByteBuffer destBits; // 9 bytes D-Star / 7 bytes YSF Mode 2 / 8 bytes M17 / 320 bytes PCM
     bool endOfTransmission = false;
 };
 
@@ -73,7 +79,7 @@ protected:
 
 private:
     DongleSet& m_dongles;
-    std::atomic<int> m_gainTenthsDb[kLinkCount] = {0, 0, 0}; // indexed by Link
+    std::atomic<int> m_gainTenthsDb[kLinkCount] = {0, 0, 0, 0, 0}; // indexed by Link
     RingBuffer<TranscodeJob> m_jobs;
     ResultCallback m_resultCallback;
     Codec2Vocoder m_codec2;

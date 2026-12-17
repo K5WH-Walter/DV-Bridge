@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "../BridgeCore/Bridge/BridgeEngine.h"
+#include "../BridgeCore/AllStar/AllStarClient.h"
+#include "../BridgeCore/EchoLink/EchoLinkClient.h"
 #include "../BridgeCore/M17/M17ReflectorList.h"
 #include "../BridgeCore/Common/IniConfig.h"
 #include "../BridgeCore/Dongle/DongleSet.h"
@@ -32,6 +34,18 @@ private:
     void OnConnectClicked();
     void OnDisconnectClicked();
     void OnDestroy();
+    void RefreshScheduleButtons();
+    void OnScheduleClicked(Bridge::Link link, const wchar_t* networkName);
+    void OnEchoLinkPick();
+    void OnBackup();
+    void OnRestore();
+    void OnEchoLinkSettings();
+    void OnAllStarPick();
+    void OnAllStarSettings();
+    void LoadAllStarConfig();
+    void SaveAllStarConfig();
+    void LoadEchoLinkConfig();
+    void SaveEchoLinkConfig();
 
     // Fills the reflector combo from the M17 host list, keeping/choosing `select`.
     void PopulateM17Reflectors(const std::wstring& select);
@@ -44,6 +58,26 @@ private:
     void SetEditText(HWND edit, const std::wstring& text) const;
 
     HFONT m_boldFont = nullptr;
+    HWND m_scheduleButton[Bridge::kLinkCount] = {};
+    std::vector<Bridge::ScheduleEntry> m_entries[Bridge::kLinkCount];
+    std::vector<Bridge::ScheduleEntry> ResolvedEntries(Bridge::Link link) const;
+    bool PickEchoLinkStation(std::wstring& choice);
+    bool PickAllStarNode(std::wstring& choice);
+    bool PickM17Reflector(std::wstring& choice);
+
+    // EchoLink
+    Bridge::EchoLink::Settings m_echoSettings;
+    HWND m_echoEnableCheck = nullptr;
+    HWND m_echoTargetEdit = nullptr;
+    HWND m_gainEchoEdit = nullptr;
+    HWND m_echoStatusStatic = nullptr;
+
+    // AllStar
+    Bridge::AllStar::Settings m_allStarSettings;
+    HWND m_allStarEnableCheck = nullptr;
+    HWND m_allStarTargetEdit = nullptr;
+    HWND m_gainAllStarEdit = nullptr;
+    HWND m_allStarStatusStatic = nullptr;
     HWND m_hwnd = nullptr;
     HINSTANCE m_hInstance = nullptr;
 

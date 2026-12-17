@@ -79,6 +79,20 @@
     <ClInclude Include="M17\M17ReflectorList.h" />
     <ClInclude Include="Codec2\Codec2Vocoder.h" />
     <ClInclude Include="Bridge\DmrIdLookup.h" />
+    <ClInclude Include="Bridge\LinkSchedule.h" />
+    <ClInclude Include="Bridge\PcmLinkClient.h" />
+    <ClInclude Include="EchoLink\EchoLinkTypes.h" />
+    <ClInclude Include="EchoLink\EchoLinkDirectory.h" />
+    <ClInclude Include="EchoLink\EchoLinkPackets.h" />
+    <ClInclude Include="EchoLink\EchoLinkClient.h" />
+    <ClInclude Include="EchoLink\EchoLinkProxy.h" />
+    <ClInclude Include="AllStar\IaxPackets.h" />
+    <ClInclude Include="AllStar\AllStarTypes.h" />
+    <ClInclude Include="AllStar\AllStarDirectory.h" />
+    <ClInclude Include="AllStar\AllStarClient.h" />
+    <ClInclude Include="Common\GsmCodec.h" />
+    <ClInclude Include="Common\Secret.h" />
+    <ClInclude Include="Common\Backup.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Common\Logger.cpp" />
@@ -104,6 +118,17 @@
     <ClCompile Include="M17\M17ReflectorList.cpp" />
     <ClCompile Include="Codec2\Codec2Vocoder.cpp" />
     <ClCompile Include="Bridge\DmrIdLookup.cpp" />
+    <ClCompile Include="Bridge\LinkSchedule.cpp" />
+    <ClCompile Include="EchoLink\EchoLinkDirectory.cpp" />
+    <ClCompile Include="EchoLink\EchoLinkPackets.cpp" />
+    <ClCompile Include="EchoLink\EchoLinkClient.cpp" />
+    <ClCompile Include="EchoLink\EchoLinkProxy.cpp" />
+    <ClCompile Include="AllStar\IaxPackets.cpp" />
+    <ClCompile Include="AllStar\AllStarDirectory.cpp" />
+    <ClCompile Include="AllStar\AllStarClient.cpp" />
+    <ClCompile Include="Common\GsmCodec.cpp" />
+    <ClCompile Include="Common\Secret.cpp" />
+    <ClCompile Include="Common\Backup.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ItemGroup>
@@ -136,6 +161,133 @@
     <ClInclude Include="ThirdParty\Codec2\postfilter.h" />
     <ClInclude Include="ThirdParty\Codec2\quantise.h" />
     <ClInclude Include="ThirdParty\Codec2\sine.h" />
+    <ClInclude Include="ThirdParty\gsm\gsm.h" />
+    <ClCompile Include="ThirdParty\gsm\g610_add.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_code.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_decode.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_gsm_create.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_gsm_decode.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_gsm_destroy.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_gsm_encode.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_gsm_option.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_long_term.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_lpc.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_preprocess.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_rpe.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_short_term.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\gsm\g610_table.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <WarningLevel>Level1</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions>NeedFunctionPrototypes=1;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
     <ClCompile Include="ThirdParty\Codec2\codebook.c">
       <CompileAs>CompileAsC</CompileAs>
       <WarningLevel>Level1</WarningLevel>

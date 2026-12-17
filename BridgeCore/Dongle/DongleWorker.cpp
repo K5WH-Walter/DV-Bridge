@@ -22,14 +22,17 @@ constexpr size_t kMaxBatchSize = 25;
 // AMBE server hiccup) delays audio instead of dropping it.
 constexpr size_t kJobQueueCapacity = 1000;
 
-bool IsAmbe(AudioFormat format) { return format != AudioFormat::M17; }
+bool IsAmbe(AudioFormat format) {
+    return format == AudioFormat::DStar || format == AudioFormat::YsfVdMode1 || format == AudioFormat::YsfVdMode2;
+}
 
 VocoderProfile ProfileFor(AudioFormat format) {
     switch (format) {
         case AudioFormat::DStar: return VocoderProfile::DStar;
         case AudioFormat::YsfVdMode1: return VocoderProfile::YsfVdMode1;
         case AudioFormat::YsfVdMode2: return VocoderProfile::YsfVdMode2;
-        case AudioFormat::M17: break;
+        case AudioFormat::M17:
+        case AudioFormat::Pcm: break;
     }
     return VocoderProfile::DStar;
 }
@@ -39,7 +42,8 @@ int ChannelBitsFor(AudioFormat format) {
         case AudioFormat::DStar: return Ambe3000::kDStarChannelBits;
         case AudioFormat::YsfVdMode1: return Ambe3000::kYsfVdMode1ChannelBits;
         case AudioFormat::YsfVdMode2: return Ambe3000::kYsfVdMode2ChannelBits;
-        case AudioFormat::M17: break;
+        case AudioFormat::M17:
+        case AudioFormat::Pcm: break;
     }
     return 0;
 }
@@ -51,6 +55,8 @@ AudioFormat DestFormat(Link link) {
         case Link::Ysf: return kYsfTransmitProfile == VocoderProfile::YsfVdMode2 ? AudioFormat::YsfVdMode2
                                                                                   : AudioFormat::YsfVdMode1;
         case Link::M17: return AudioFormat::M17;
+        case Link::EchoLink:
+        case Link::AllStar: return AudioFormat::Pcm;
     }
     return AudioFormat::DStar;
 }
@@ -62,6 +68,8 @@ ByteBuffer SilenceFor(Link link) {
         case Link::DStar: return {0x9E, 0x8D, 0x32, 0x88, 0x26, 0x1A, 0x3F, 0x61, 0xE8};
         case Link::Ysf: return ByteBuffer(DestFormat(Link::Ysf) == AudioFormat::YsfVdMode2 ? 7 : 9, 0x00);
         case Link::M17: return {0x01, 0x00, 0x09, 0x43, 0x9C, 0xE4, 0x21, 0x08}; // Codec 2 3200 silence (as mrefd sends)
+        case Link::EchoLink:
+        case Link::AllStar: return ByteBuffer(kPcmFrameBytes, 0x00);
     }
     return {};
 }
@@ -94,7 +102,7 @@ void DongleWorker::Submit(TranscodeJob job) {
 
 void DongleWorker::RunLoop() {
     using namespace std::chrono_literals;
-    constexpr Link kAllLinks[kLinkCount] = {Link::DStar, Link::Ysf, Link::M17};
+    constexpr Link kAllLinks[kLinkCount] = {Link::DStar, Link::Ysf, Link::M17, Link::EchoLink, Link::AllStar};
 
     auto emit = [this](Link dest, ByteBuffer bits, bool end) {
         TranscodeResult result;
@@ -158,6 +166,15 @@ void DongleWorker::RunLoop() {
             } else {
                 Logger::Instance().Error(L"DongleWorker: failed to set the decoder rate profile");
             }
+        } else if (sourceFormat == AudioFormat::Pcm) {
+            for (size_t i = 0; i < batch.size(); ++i) {
+                if (batch[i].sourceBits.size() < kPcmFrameBytes) continue;
+                PcmSamples pcm(kPcmFrameBytes / 2);
+                for (size_t s = 0; s < pcm.size(); ++s) {
+                    pcm[s] = static_cast<int16_t>(batch[i].sourceBits[2 * s] | (batch[i].sourceBits[2 * s + 1] << 8));
+                }
+                decoded[i] = std::move(pcm);
+            }
         } else {
             for (size_t i = 0; i < batch.size(); ++i) {
                 if (batch[i].sourceBits.size() < Codec2Vocoder::kBytesPerFrame) continue;
@@ -193,6 +210,15 @@ void DongleWorker::RunLoop() {
                 for (const auto& pcm : inputs) {
                     ByteBuffer bits(Codec2Vocoder::kBytesPerFrame);
                     if (!m_codec2.Encode(pcm.data(), bits.data())) bits.clear();
+                    encoded.push_back(std::move(bits));
+                }
+            } else if (destFormat == AudioFormat::Pcm) {
+                for (const auto& pcm : inputs) {
+                    ByteBuffer bits(kPcmFrameBytes);
+                    for (size_t s = 0; s < pcm.size() && s < kPcmFrameBytes / 2; ++s) {
+                        bits[2 * s] = static_cast<Byte>(pcm[s] & 0xFF);
+                        bits[2 * s + 1] = static_cast<Byte>((static_cast<uint16_t>(pcm[s]) >> 8) & 0xFF);
+                    }
                     encoded.push_back(std::move(bits));
                 }
             } else {

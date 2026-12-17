@@ -56,10 +56,19 @@
     <ClCompile Include="WinMain.cpp" />
     <ClCompile Include="MainWindow.cpp" />
     <ClCompile Include="LogView.cpp" />
+    <ClCompile Include="ScheduleDialog.cpp" />
+    <ClCompile Include="EchoLinkDialog.cpp" />
+    <ClCompile Include="AllStarDialog.cpp" />
+    <ClCompile Include="PickerDialog.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="MainWindow.h" />
     <ClInclude Include="LogView.h" />
+    <ClInclude Include="ScheduleDialog.h" />
+    <ClInclude Include="EchoLinkDialog.h" />
+    <ClInclude Include="AllStarDialog.h" />
+    <ClInclude Include="PickerDialog.h" />
+    <ClInclude Include="Version.h" />
     <ClInclude Include="resource.h" />
   </ItemGroup>
   <ItemGroup>

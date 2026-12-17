@@ -15,7 +15,9 @@
 #include "../M17/M17Client.h"
 #include "../Ysf/YsfClient.h"
 #include "BridgeState.h"
+#include "PcmLinkClient.h"
 #include "DmrIdLookup.h"
+#include "LinkSchedule.h"
 
 namespace Bridge {
 
@@ -35,6 +37,22 @@ struct BridgeSettings {
     std::wstring m17Host;
     uint16_t m17Port = 17000;
     char m17Module = 'A';
+
+    // EchoLink and AllStar are supplied as ready-made clients (see SetPcmClient);
+    // these just switch them on.
+    bool echoLinkEnabled = false;
+    bool allStarEnabled = false;
+
+    // Default EchoLink station (used by a schedule entry that names none).
+    std::string echoLinkTarget;
+    // Default AllStar node to link to.
+    std::string allStarTarget;
+
+    // Each network's schedule entries (indexed by Link). No entries = the link
+    // is always up to the settings above. With entries, the first one whose
+    // window is open decides where the link goes; outside every window the
+    // link stays unlinked while the other networks keep bridging.
+    std::vector<ScheduleEntry> entries[kLinkCount];
 };
 
 // Routing core of the bridge. It joins up to three networks - D-Star (DExtra),
@@ -63,23 +81,37 @@ public:
     void Tick();
 
     // Audio gain in dB for audio travelling toward each network.
-    void SetGainsDb(double toDStarDb, double toYsfDb, double toM17Db) {
+    void SetGainsDb(double toDStarDb, double toYsfDb, double toM17Db, double toEchoLinkDb = 0.0,
+                    double toAllStarDb = 0.0) {
         m_dongleWorker.SetGainDb(Link::DStar, toDStarDb);
         m_dongleWorker.SetGainDb(Link::Ysf, toYsfDb);
         m_dongleWorker.SetGainDb(Link::M17, toM17Db);
+        m_dongleWorker.SetGainDb(Link::EchoLink, toEchoLinkDb);
+        m_dongleWorker.SetGainDb(Link::AllStar, toAllStarDb);
     }
+
+    // Hands the engine the client for EchoLink or AllStar (before Connect()).
+    void SetPcmClient(Link link, std::unique_ptr<IPcmLinkClient> client);
+    // Status text of a PCM link's client, for the GUI.
+    std::wstring PcmStatusText(Link link) const;
 
     BridgeState GetState() const;
 
+    // Replaces a link's schedule entries while running; takes effect within a second.
+    void SetEntries(Link link, const std::vector<ScheduleEntry>& entries);
+    // True while the link is connected (or connecting) because its schedule allows it.
+    bool IsLinkActive(Link link) const;
+
 private:
     // Which link is currently the source of a transmission.
-    enum class Source { None, DStar, Ysf, M17 };
+    enum class Source { None, DStar, Ysf, M17, EchoLink, AllStar };
     static Link LinkOf(Source source);
 
     void OnDStarHeader(const DStar::Header& header);
     void OnDStarVoiceFrame(const DStar::VoiceFrame& frame);
     void OnYsfFrame(const Ysf::Frame& frame, const std::string& sourceCallsign, bool endOfTransmission);
     void OnM17Stream(const M17::StreamFrame& frame);
+    void OnPcmFrame(Link link, const std::string& caller, const int16_t* pcm160, bool end);
     void OnTranscodeResult(const TranscodeResult& result);
 
     // ---- transmission lifecycle (m_stateMutex held) ----
@@ -102,10 +134,28 @@ private:
     void PumpDStarOutboundQueue();
     void PumpYsfOutboundQueue();
     void PumpM17OutboundQueue();
+    void PumpPcmOutboundQueue(Link link);
+    IPcmLinkClient* PcmClient(Link link) const;
 
     static DStar::Callsign8 BuildRepeaterCallsign(const std::string& callsign, char suffix);
     bool IsLinkUp(Link link) const;
     BridgeState TxStateFor(Source source) const;
+
+    // ---- link lifecycle (schedule driven) ----
+    bool StartLink(Link link, const LinkTarget& target);
+    void StopLink(Link link, const wchar_t* why);
+    void UpdateSchedules(bool initial);
+
+    BridgeSettings m_settings;
+    bool m_active[kLinkCount] = {false, false, false, false, false}; // connected/connecting right now
+    mutable std::mutex m_scheduleMutex;
+    std::vector<ScheduleEntry> m_entries[kLinkCount];
+    LinkTarget m_curTarget[kLinkCount];   // what each active link is connected to
+    std::wstring m_curEntryName[kLinkCount];
+    bool Resolve(Link link, std::time_t wall, const std::vector<ScheduleEntry>& entries, LinkTarget& target,
+                 std::wstring& entryName) const;
+    std::chrono::steady_clock::time_point m_lastScheduleCheck;
+    std::chrono::steady_clock::time_point m_nextStartAttempt[kLinkCount];
 
     std::unique_ptr<DStar::IDStarReflectorClient> m_dstarClient;
     Ysf::YsfClient m_ysfClient;
@@ -115,7 +165,7 @@ private:
 
     std::string m_ourCallsign;
     char m_module = ' '; // D-Star module
-    bool m_enabled[kLinkCount] = {false, false, false};
+    bool m_enabled[kLinkCount] = {false, false, false, false, false};
 
     mutable std::mutex m_stateMutex;
     BridgeState m_state = BridgeState::Idle;
@@ -177,6 +227,22 @@ private:
     RingBuffer<M17OutboundFrame> m_m17OutQueue{3000};
     std::chrono::steady_clock::time_point m_lastM17SendTime;
     int m_m17TxLogCount = 0;
+
+    // ---- EchoLink / AllStar destinations: 20 ms PCM frames, sent by the client ----
+    struct PcmOutboundFrame {
+        ByteBuffer pcm; // 320 bytes, 16-bit little-endian
+        bool end = false;
+    };
+    std::unique_ptr<IPcmLinkClient> m_pcmClient[kLinkCount - kFirstPcmLink];
+    RingBuffer<PcmOutboundFrame> m_echoLinkOutQueue{3000};
+    RingBuffer<PcmOutboundFrame> m_allStarOutQueue{3000};
+    RingBuffer<PcmOutboundFrame>& PcmQueue(Link link) {
+        return link == Link::EchoLink ? m_echoLinkOutQueue : m_allStarOutQueue;
+    }
+    std::chrono::steady_clock::time_point m_lastPcmSendTime[kLinkCount - kFirstPcmLink];
+    bool m_pcmSending[kLinkCount - kFirstPcmLink] = {false, false};
+    std::chrono::steady_clock::time_point m_pcmLastRx[kLinkCount - kFirstPcmLink];
+    bool m_pcmDeclined[kLinkCount - kFirstPcmLink] = {false, false}; // this stream was not relayed: ignore the rest of it
 
     // ---- who is talking: DMR-ID -> callsign lookup (RadioID.net) ----
     // A DMR-ID source ("3214094") is looked up so the other networks can show
