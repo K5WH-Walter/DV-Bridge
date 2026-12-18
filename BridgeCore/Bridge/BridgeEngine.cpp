@@ -92,6 +92,7 @@ const char* LinkName(Link link) {
         case Link::M17: return "M17";
         case Link::EchoLink: return "EchoLink";
         case Link::AllStar: return "AllStar";
+        case Link::Dmr: return "DMR";
     }
     return "?";
 }
@@ -117,6 +118,7 @@ Link BridgeEngine::LinkOf(Source source) {
         case Source::M17: return Link::M17;
         case Source::EchoLink: return Link::EchoLink;
         case Source::AllStar: return Link::AllStar;
+        case Source::Dmr: return Link::Dmr;
         case Source::None: break;
     }
     return Link::DStar;
@@ -129,6 +131,7 @@ BridgeState BridgeEngine::TxStateFor(Source source) const {
         case Source::M17: return BridgeState::TxFromM17;
         case Source::EchoLink: return BridgeState::TxFromEchoLink;
         case Source::AllStar: return BridgeState::TxFromAllStar;
+        case Source::Dmr: return BridgeState::TxFromDmr;
         case Source::None: break;
     }
     return BridgeState::BridgeActive;
@@ -140,13 +143,21 @@ bool BridgeEngine::IsLinkUp(Link link) const {
         case Link::Ysf: return m_active[1] && m_ysfClient.IsLinked();
         case Link::M17: return m_active[2] && m_m17Client.IsLinked();
         case Link::EchoLink:
-        case Link::AllStar: {
-            const IPcmLinkClient* client = PcmClient(link);
+        case Link::AllStar:
+        case Link::Dmr: {
+            const ILinkClient* client = LinkClient(link);
             return m_active[static_cast<int>(link)] && client && client->IsLinked();
         }
     }
     return false;
 }
+
+ILinkClient* BridgeEngine::LinkClient(Link link) const {
+    if (link == Link::Dmr) return m_dmrClient.get();
+    return PcmClient(link);
+}
+
+void BridgeEngine::SetDmrClient(std::unique_ptr<IAmbeLinkClient> client) { m_dmrClient = std::move(client); }
 
 IPcmLinkClient* BridgeEngine::PcmClient(Link link) const {
     int index = static_cast<int>(link) - kFirstPcmLink;
@@ -160,7 +171,7 @@ void BridgeEngine::SetPcmClient(Link link, std::unique_ptr<IPcmLinkClient> clien
 }
 
 std::wstring BridgeEngine::PcmStatusText(Link link) const {
-    const IPcmLinkClient* client = PcmClient(link);
+    const ILinkClient* client = LinkClient(link);
     return client ? client->StatusText() : std::wstring();
 }
 
@@ -197,7 +208,8 @@ bool BridgeEngine::StartLink(Link link, const LinkTarget& target) {
             break;
         case Link::EchoLink:
         case Link::AllStar:
-            if (IPcmLinkClient* client = PcmClient(link)) {
+        case Link::Dmr:
+            if (ILinkClient* client = LinkClient(link)) {
                 const int index = static_cast<int>(link) - kFirstPcmLink;
                 PcmQueue(link).Clear();
                 m_pcmSending[index] = false;
@@ -241,7 +253,8 @@ void BridgeEngine::StopLink(Link link, const wchar_t* why) {
             break;
         case Link::EchoLink:
         case Link::AllStar:
-            if (IPcmLinkClient* client = PcmClient(link)) {
+        case Link::Dmr:
+            if (ILinkClient* client = LinkClient(link)) {
                 const int index = static_cast<int>(link) - kFirstPcmLink;
                 if (m_pcmSending[index]) client->EndTransmit();
                 m_pcmSending[index] = false;
@@ -263,6 +276,7 @@ bool BridgeEngine::Resolve(Link link, std::time_t wall, const std::vector<Schedu
         case Link::M17: base.host = m_settings.m17Host; base.port = m_settings.m17Port; base.module = m_settings.m17Module; break;
         case Link::EchoLink: base.host = Wide(m_settings.echoLinkTarget); break;
         case Link::AllStar: base.host = Wide(m_settings.allStarTarget); break;
+        case Link::Dmr: base.host = Wide(m_settings.dmrTarget); break;
     }
     entryName.clear();
     if (entries.empty()) {
@@ -341,6 +355,7 @@ bool BridgeEngine::Connect(const BridgeSettings& settings) {
     m_enabled[2] = settings.m17Enabled;
     m_enabled[3] = settings.echoLinkEnabled && PcmClient(Link::EchoLink) != nullptr;
     m_enabled[4] = settings.allStarEnabled && PcmClient(Link::AllStar) != nullptr;
+    m_enabled[5] = settings.dmrEnabled && m_dmrClient != nullptr;
 
     int enabledCount = 0;
     for (int i = 0; i < kLinkCount; ++i) enabledCount += m_enabled[i] ? 1 : 0;
@@ -370,6 +385,13 @@ bool BridgeEngine::Connect(const BridgeSettings& settings) {
     }
     if (m_enabled[2]) {
         m_m17Client.SetStreamCallback([this](const M17::StreamFrame& f) { OnM17Stream(f); });
+    }
+    if (m_enabled[5]) {
+        m_pcmLastRx[2] = {};
+        m_pcmDeclined[2] = false;
+        m_dmrClient->SetFrameCallback([this](const std::string& caller, const uint8_t* ambe, bool end) {
+            OnDmrFrame(caller, ambe, end);
+        });
     }
     for (Link link : {Link::EchoLink, Link::AllStar}) {
         if (!m_enabled[static_cast<int>(link)]) continue;
@@ -421,9 +443,9 @@ void BridgeEngine::Tick() {
     if (m_active[0] && m_dstarClient) m_dstarClient->Tick();
     if (m_active[1]) m_ysfClient.Tick();
     if (m_active[2]) m_m17Client.Tick();
-    for (Link link : {Link::EchoLink, Link::AllStar}) {
+    for (Link link : {Link::EchoLink, Link::AllStar, Link::Dmr}) {
         if (m_active[static_cast<int>(link)]) {
-            if (IPcmLinkClient* client = PcmClient(link)) client->Tick();
+            if (ILinkClient* client = LinkClient(link)) client->Tick();
         }
     }
     ResolvePendingStart();
@@ -432,6 +454,7 @@ void BridgeEngine::Tick() {
     PumpM17OutboundQueue();
     PumpPcmOutboundQueue(Link::EchoLink);
     PumpPcmOutboundQueue(Link::AllStar);
+    PumpPcmOutboundQueue(Link::Dmr);
 
     std::lock_guard<std::mutex> lock(m_stateMutex);
     CheckWatchdogLocked();
@@ -447,6 +470,7 @@ void BridgeEngine::Tick() {
     else if (m_active[2] && !IsLinkUp(Link::M17)) state = BridgeState::M17Linking;
     else if (m_active[3] && !IsLinkUp(Link::EchoLink)) state = BridgeState::EchoLinkLinking;
     else if (m_active[4] && !IsLinkUp(Link::AllStar)) state = BridgeState::AllStarLinking;
+    else if (m_active[5] && !IsLinkUp(Link::Dmr)) state = BridgeState::DmrLinking;
     m_state = state;
 }
 
@@ -498,7 +522,7 @@ bool BridgeEngine::TryBeginTransmissionLocked(Source source, const std::string& 
     }
 
     uint32_t mask = 0;
-    for (Link link : {Link::DStar, Link::Ysf, Link::M17, Link::EchoLink, Link::AllStar}) {
+    for (Link link : {Link::DStar, Link::Ysf, Link::M17, Link::EchoLink, Link::AllStar, Link::Dmr}) {
         if (link != LinkOf(source) && IsLinkUp(link)) mask |= LinkBit(link);
     }
     if (mask == 0) {
@@ -533,7 +557,7 @@ bool BridgeEngine::TryBeginTransmissionLocked(Source source, const std::string& 
     uint16_t sid = static_cast<uint16_t>(
         (static_cast<unsigned long long>(steady_clock::now().time_since_epoch().count()) * 2654435761ull) >> 11);
     m_m17TxStreamId = sid ? sid : 1;
-    m_pcmSending[0] = m_pcmSending[1] = false;
+    m_pcmSending[0] = m_pcmSending[1] = m_pcmSending[2] = false;
 
     std::string looked;
     if (DmrIdLookup::LooksLikeDmrId(m_callerRaw) && !m_dmrIds.TryGetCached(m_callerRaw, looked)) {
@@ -553,9 +577,9 @@ void BridgeEngine::StartOutputsLocked(const std::string& lookedUpCallsign) {
     if (m_destMask & LinkBit(Link::DStar)) SendDStarHeader(lookedUpCallsign);
     if (m_destMask & LinkBit(Link::Ysf)) SendYsfHeader();
     // M17 needs no header: every stream packet carries the full link setup data.
-    for (Link link : {Link::EchoLink, Link::AllStar}) {
+    for (Link link : {Link::EchoLink, Link::AllStar, Link::Dmr}) {
         if (!(m_destMask & LinkBit(link))) continue;
-        if (IPcmLinkClient* client = PcmClient(link)) {
+        if (ILinkClient* client = LinkClient(link)) {
             client->BeginTransmit(m_callerCall);
             m_pcmSending[static_cast<int>(link) - kFirstPcmLink] = true;
             m_lastPcmSendTime[static_cast<int>(link) - kFirstPcmLink] = {};
@@ -889,6 +913,45 @@ void BridgeEngine::OnPcmFrame(Link link, const std::string& caller, const int16_
 }
 
 // ---------------------------------------------------------------------------
+// DMR source
+// ---------------------------------------------------------------------------
+
+void BridgeEngine::OnDmrFrame(const std::string& caller, const uint8_t* ambe9, bool end) {
+    const Source source = Source::Dmr;
+    const int index = static_cast<int>(Link::Dmr) - kFirstPcmLink;
+    const auto now = steady_clock::now();
+
+    std::lock_guard<std::mutex> lock(m_stateMutex);
+
+    if (now - m_pcmLastRx[index] > milliseconds(1000)) m_pcmDeclined[index] = false;
+    m_pcmLastRx[index] = now;
+    if (m_pcmDeclined[index]) return; // the rest of a stream we did not take
+
+    if (m_source != source) {
+        if (end) return;
+        if (m_source != Source::None) {
+            Logger::Instance().Warning(L"BridgeEngine: DMR side keyed up while another network is being relayed - dropping (talk-over)");
+            m_pcmDeclined[index] = true;
+            return;
+        }
+        if (!TryBeginTransmissionLocked(source, caller)) {
+            m_pcmDeclined[index] = true;
+            return;
+        }
+        Logger::Instance().Info(L"DMR RX: from ID " + Wide(caller) + L" - starting DMR relay");
+    }
+    if (m_sourceEnded) return;
+
+    m_lastSourceRx = now;
+    ++m_sourceFrameCount;
+    if (m_sourceFrameCount % 150 == 0 || end) {
+        Logger::Instance().Info(L"DMR RX frame #" + std::to_wstring(m_sourceFrameCount) + (end ? L" (end)" : L""));
+    }
+    SubmitJobLocked(AudioFormat::Dmr, ByteBuffer(ambe9, ambe9 + IAmbeLinkClient::kFrameBytes), end);
+    if (end) MarkSourceEndedLocked();
+}
+
+// ---------------------------------------------------------------------------
 // destinations
 // ---------------------------------------------------------------------------
 
@@ -985,7 +1048,8 @@ void BridgeEngine::OnTranscodeResult(const TranscodeResult& result) {
             break;
         }
         case Link::EchoLink:
-        case Link::AllStar: {
+        case Link::AllStar:
+        case Link::Dmr: {
             PcmOutboundFrame out;
             out.pcm = result.destBits;
             out.end = result.endOfTransmission;
@@ -1138,7 +1202,7 @@ void BridgeEngine::PumpM17OutboundQueue() {
 
 void BridgeEngine::PumpPcmOutboundQueue(Link link) {
     if (m_startPending) return;
-    IPcmLinkClient* client = PcmClient(link);
+    ILinkClient* client = LinkClient(link);
     if (!client) return;
     const int index = static_cast<int>(link) - kFirstPcmLink;
     auto& queue = PcmQueue(link);
@@ -1155,11 +1219,17 @@ void BridgeEngine::PumpPcmOutboundQueue(Link link) {
         }
         if (!m_active[static_cast<int>(link)]) continue;
 
-        int16_t pcm[IPcmLinkClient::kSamplesPerFrame] = {};
-        for (size_t i = 0; i < frameOpt->pcm.size() / 2 && i < IPcmLinkClient::kSamplesPerFrame; ++i) {
-            pcm[i] = static_cast<int16_t>(frameOpt->pcm[2 * i] | (frameOpt->pcm[2 * i + 1] << 8));
+        if (link == Link::Dmr) {
+            uint8_t ambe[IAmbeLinkClient::kFrameBytes] = {};
+            for (size_t i = 0; i < frameOpt->pcm.size() && i < sizeof(ambe); ++i) ambe[i] = frameOpt->pcm[i];
+            m_dmrClient->SendFrame(ambe);
+        } else {
+            int16_t pcm[IPcmLinkClient::kSamplesPerFrame] = {};
+            for (size_t i = 0; i < frameOpt->pcm.size() / 2 && i < IPcmLinkClient::kSamplesPerFrame; ++i) {
+                pcm[i] = static_cast<int16_t>(frameOpt->pcm[2 * i] | (frameOpt->pcm[2 * i + 1] << 8));
+            }
+            static_cast<IPcmLinkClient*>(client)->SendFrame(pcm);
         }
-        client->SendFrame(pcm);
         if (frameOpt->end) {
             client->EndTransmit();
             m_pcmSending[index] = false;

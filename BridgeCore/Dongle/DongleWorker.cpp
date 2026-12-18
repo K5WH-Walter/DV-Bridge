@@ -23,13 +23,15 @@ constexpr size_t kMaxBatchSize = 25;
 constexpr size_t kJobQueueCapacity = 1000;
 
 bool IsAmbe(AudioFormat format) {
-    return format == AudioFormat::DStar || format == AudioFormat::YsfVdMode1 || format == AudioFormat::YsfVdMode2;
+    return format == AudioFormat::DStar || format == AudioFormat::YsfVdMode1 || format == AudioFormat::YsfVdMode2 ||
+           format == AudioFormat::Dmr;
 }
 
 VocoderProfile ProfileFor(AudioFormat format) {
     switch (format) {
         case AudioFormat::DStar: return VocoderProfile::DStar;
-        case AudioFormat::YsfVdMode1: return VocoderProfile::YsfVdMode1;
+        case AudioFormat::YsfVdMode1:
+        case AudioFormat::Dmr: return VocoderProfile::YsfVdMode1;
         case AudioFormat::YsfVdMode2: return VocoderProfile::YsfVdMode2;
         case AudioFormat::M17:
         case AudioFormat::Pcm: break;
@@ -40,7 +42,8 @@ VocoderProfile ProfileFor(AudioFormat format) {
 int ChannelBitsFor(AudioFormat format) {
     switch (format) {
         case AudioFormat::DStar: return Ambe3000::kDStarChannelBits;
-        case AudioFormat::YsfVdMode1: return Ambe3000::kYsfVdMode1ChannelBits;
+        case AudioFormat::YsfVdMode1:
+        case AudioFormat::Dmr: return Ambe3000::kYsfVdMode1ChannelBits;
         case AudioFormat::YsfVdMode2: return Ambe3000::kYsfVdMode2ChannelBits;
         case AudioFormat::M17:
         case AudioFormat::Pcm: break;
@@ -57,6 +60,7 @@ AudioFormat DestFormat(Link link) {
         case Link::M17: return AudioFormat::M17;
         case Link::EchoLink:
         case Link::AllStar: return AudioFormat::Pcm;
+        case Link::Dmr: return AudioFormat::Dmr;
     }
     return AudioFormat::DStar;
 }
@@ -70,6 +74,8 @@ ByteBuffer SilenceFor(Link link) {
         case Link::M17: return {0x01, 0x00, 0x09, 0x43, 0x9C, 0xE4, 0x21, 0x08}; // Codec 2 3200 silence (as mrefd sends)
         case Link::EchoLink:
         case Link::AllStar: return ByteBuffer(kPcmFrameBytes, 0x00);
+        // AMBE+2 "no speech" frame in on-air bit order (a = 0xF00292, b = 0x0E0B20, c = 0)
+        case Link::Dmr: return {0xF0, 0x02, 0x92, 0x1C, 0x16, 0x40, 0x00, 0x00, 0x00};
     }
     return {};
 }
@@ -102,7 +108,7 @@ void DongleWorker::Submit(TranscodeJob job) {
 
 void DongleWorker::RunLoop() {
     using namespace std::chrono_literals;
-    constexpr Link kAllLinks[kLinkCount] = {Link::DStar, Link::Ysf, Link::M17, Link::EchoLink, Link::AllStar};
+    constexpr Link kAllLinks[kLinkCount] = {Link::DStar, Link::Ysf, Link::M17, Link::EchoLink, Link::AllStar, Link::Dmr};
 
     auto emit = [this](Link dest, ByteBuffer bits, bool end) {
         TranscodeResult result;

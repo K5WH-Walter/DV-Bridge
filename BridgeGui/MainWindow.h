@@ -10,6 +10,7 @@
 
 #include "../BridgeCore/Bridge/BridgeEngine.h"
 #include "../BridgeCore/AllStar/AllStarClient.h"
+#include "../BridgeCore/Dmr/DmrClient.h"
 #include "../BridgeCore/EchoLink/EchoLinkClient.h"
 #include "../BridgeCore/M17/M17ReflectorList.h"
 #include "../BridgeCore/Common/IniConfig.h"
@@ -41,6 +42,9 @@ private:
     void OnRestore();
     void OnEchoLinkSettings();
     void OnAllStarPick();
+    void OnDmrSettings();
+    void LoadDmrConfig();
+    void SaveDmrConfig();
     void OnAllStarSettings();
     void LoadAllStarConfig();
     void SaveAllStarConfig();
@@ -71,6 +75,13 @@ private:
     HWND m_echoTargetEdit = nullptr;
     HWND m_gainEchoEdit = nullptr;
     HWND m_echoStatusStatic = nullptr;
+
+    // DMR
+    Bridge::Dmr::Settings m_dmrSettings;
+    HWND m_dmrEnableCheck = nullptr;
+    HWND m_dmrTargetEdit = nullptr;
+    HWND m_gainDmrEdit = nullptr;
+    HWND m_dmrStatusStatic = nullptr;
 
     // AllStar
     Bridge::AllStar::Settings m_allStarSettings;

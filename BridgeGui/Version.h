@@ -3,7 +3,7 @@
 // DV-Bridge version. Bump here; the window title, the log banner and the
 // executable's file properties all follow.
 #define DVB_VERSION_MAJOR 1
-#define DVB_VERSION_MINOR 2
+#define DVB_VERSION_MINOR 3
 #define DVB_VERSION_PATCH 0
 
 #define DVB_STRINGIFY_(x) #x

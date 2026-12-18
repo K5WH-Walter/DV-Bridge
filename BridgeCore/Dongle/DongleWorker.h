@@ -18,9 +18,10 @@ enum class Link {
     M17 = 2,
     EchoLink = 3,
     AllStar = 4,
+    Dmr = 5,
 };
-constexpr int kLinkCount = 5;
-constexpr int kFirstPcmLink = 3; // EchoLink and AllStar carry plain 8 kHz audio (the client does its own GSM / mu-law)
+constexpr int kLinkCount = 6;
+constexpr int kFirstPcmLink = 3; // EchoLink, AllStar (plain 8 kHz audio: the client does its own GSM / mu-law) and DMR (AMBE frames) are client-driven links
 constexpr bool IsPcmLink(Link link) { return static_cast<int>(link) >= kFirstPcmLink; }
 constexpr uint32_t LinkBit(Link link) { return 1u << static_cast<int>(link); }
 
@@ -30,6 +31,7 @@ enum class AudioFormat {
     YsfVdMode1, // 9 bytes, AMBE+2 3600x2450 (YSF "DN")
     YsfVdMode2, // 7 bytes, AMBE+2 2450, no internal FEC (YSF "VW")
     M17,        // 8 bytes, Codec 2 3200 (software)
+    Dmr,        // 9 bytes, AMBE+2 3600x2450 on-air bit order: the same vocoder profile as YSF V/D Mode 1
     Pcm,        // 320 bytes: 160 samples of 8 kHz 16-bit little-endian PCM (EchoLink, AllStar)
 };
 constexpr size_t kPcmFrameBytes = 320;
@@ -53,7 +55,7 @@ struct TranscodeJob {
 
 struct TranscodeResult {
     Link dest = Link::DStar;
-    ByteBuffer destBits; // 9 bytes D-Star / 7 bytes YSF Mode 2 / 8 bytes M17 / 320 bytes PCM
+    ByteBuffer destBits; // 9 bytes D-Star / 7 bytes YSF Mode 2 / 8 bytes M17 / 320 bytes PCM / 9 bytes DMR
     bool endOfTransmission = false;
 };
 
@@ -79,7 +81,7 @@ protected:
 
 private:
     DongleSet& m_dongles;
-    std::atomic<int> m_gainTenthsDb[kLinkCount] = {0, 0, 0, 0, 0}; // indexed by Link
+    std::atomic<int> m_gainTenthsDb[kLinkCount] = {0, 0, 0, 0, 0, 0}; // indexed by Link
     RingBuffer<TranscodeJob> m_jobs;
     ResultCallback m_resultCallback;
     Codec2Vocoder m_codec2;

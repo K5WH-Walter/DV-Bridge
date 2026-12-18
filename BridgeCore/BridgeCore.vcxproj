@@ -92,6 +92,23 @@
     <ClInclude Include="AllStar\AllStarClient.h" />
     <ClInclude Include="Common\GsmCodec.h" />
     <ClInclude Include="Common\Secret.h" />
+    <ClInclude Include="Dmr\DmrFrames.h" />
+    <ClInclude Include="Dmr\DmrClient.h" />
+    <ClInclude Include="ThirdParty\MMDVM\BPTC19696.h" />
+    <ClInclude Include="ThirdParty\MMDVM\CRC.h" />
+    <ClInclude Include="ThirdParty\MMDVM\DMRLC.h" />
+    <ClInclude Include="ThirdParty\MMDVM\DMRFullLC.h" />
+    <ClInclude Include="ThirdParty\MMDVM\DMRSlotType.h" />
+    <ClInclude Include="ThirdParty\MMDVM\DMREMB.h" />
+    <ClInclude Include="ThirdParty\MMDVM\DMREmbeddedData.h" />
+    <ClInclude Include="ThirdParty\MMDVM\Golay2087.h" />
+    <ClInclude Include="ThirdParty\MMDVM\Hamming.h" />
+    <ClInclude Include="ThirdParty\MMDVM\QR1676.h" />
+    <ClInclude Include="ThirdParty\MMDVM\RS129.h" />
+    <ClInclude Include="ThirdParty\MMDVM\Utils.h" />
+    <ClInclude Include="ThirdParty\MMDVM\DMRDefines.h" />
+    <ClInclude Include="ThirdParty\MMDVM\Defines.h" />
+    <ClInclude Include="ThirdParty\MMDVM\Log.h" />
     <ClInclude Include="Common\Backup.h" />
   </ItemGroup>
   <ItemGroup>
@@ -128,6 +145,20 @@
     <ClCompile Include="AllStar\AllStarClient.cpp" />
     <ClCompile Include="Common\GsmCodec.cpp" />
     <ClCompile Include="Common\Secret.cpp" />
+    <ClCompile Include="Dmr\DmrFrames.cpp" />
+    <ClCompile Include="Dmr\DmrClient.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\BPTC19696.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\CRC.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\DMRLC.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\DMRFullLC.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\DMRSlotType.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\DMREMB.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\DMREmbeddedData.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\Golay2087.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\Hamming.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\QR1676.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\RS129.cpp" />
+    <ClCompile Include="ThirdParty\MMDVM\Utils.cpp" />
     <ClCompile Include="Common\Backup.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

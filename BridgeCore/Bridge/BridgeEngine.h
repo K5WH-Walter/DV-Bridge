@@ -42,11 +42,15 @@ struct BridgeSettings {
     // these just switch them on.
     bool echoLinkEnabled = false;
     bool allStarEnabled = false;
+    // DMR is likewise a ready-made client (SetDmrClient).
+    bool dmrEnabled = false;
 
     // Default EchoLink station (used by a schedule entry that names none).
     std::string echoLinkTarget;
     // Default AllStar node to link to.
     std::string allStarTarget;
+    // Default DMR talkgroup to link to.
+    std::string dmrTarget;
 
     // Each network's schedule entries (indexed by Link). No entries = the link
     // is always up to the settings above. With entries, the first one whose
@@ -82,17 +86,20 @@ public:
 
     // Audio gain in dB for audio travelling toward each network.
     void SetGainsDb(double toDStarDb, double toYsfDb, double toM17Db, double toEchoLinkDb = 0.0,
-                    double toAllStarDb = 0.0) {
+                    double toAllStarDb = 0.0, double toDmrDb = 0.0) {
         m_dongleWorker.SetGainDb(Link::DStar, toDStarDb);
         m_dongleWorker.SetGainDb(Link::Ysf, toYsfDb);
         m_dongleWorker.SetGainDb(Link::M17, toM17Db);
         m_dongleWorker.SetGainDb(Link::EchoLink, toEchoLinkDb);
         m_dongleWorker.SetGainDb(Link::AllStar, toAllStarDb);
+        m_dongleWorker.SetGainDb(Link::Dmr, toDmrDb);
     }
 
     // Hands the engine the client for EchoLink or AllStar (before Connect()).
     void SetPcmClient(Link link, std::unique_ptr<IPcmLinkClient> client);
-    // Status text of a PCM link's client, for the GUI.
+    // Hands the engine the DMR client (before Connect()).
+    void SetDmrClient(std::unique_ptr<IAmbeLinkClient> client);
+    // Status text of an EchoLink / AllStar / DMR client, for the GUI.
     std::wstring PcmStatusText(Link link) const;
 
     BridgeState GetState() const;
@@ -104,7 +111,7 @@ public:
 
 private:
     // Which link is currently the source of a transmission.
-    enum class Source { None, DStar, Ysf, M17, EchoLink, AllStar };
+    enum class Source { None, DStar, Ysf, M17, EchoLink, AllStar, Dmr };
     static Link LinkOf(Source source);
 
     void OnDStarHeader(const DStar::Header& header);
@@ -112,6 +119,7 @@ private:
     void OnYsfFrame(const Ysf::Frame& frame, const std::string& sourceCallsign, bool endOfTransmission);
     void OnM17Stream(const M17::StreamFrame& frame);
     void OnPcmFrame(Link link, const std::string& caller, const int16_t* pcm160, bool end);
+    void OnDmrFrame(const std::string& caller, const uint8_t* ambe9, bool end);
     void OnTranscodeResult(const TranscodeResult& result);
 
     // ---- transmission lifecycle (m_stateMutex held) ----
@@ -136,6 +144,8 @@ private:
     void PumpM17OutboundQueue();
     void PumpPcmOutboundQueue(Link link);
     IPcmLinkClient* PcmClient(Link link) const;
+    // The client of any EchoLink / AllStar / DMR link (null for the others).
+    ILinkClient* LinkClient(Link link) const;
 
     static DStar::Callsign8 BuildRepeaterCallsign(const std::string& callsign, char suffix);
     bool IsLinkUp(Link link) const;
@@ -147,7 +157,7 @@ private:
     void UpdateSchedules(bool initial);
 
     BridgeSettings m_settings;
-    bool m_active[kLinkCount] = {false, false, false, false, false}; // connected/connecting right now
+    bool m_active[kLinkCount] = {}; // connected/connecting right now
     mutable std::mutex m_scheduleMutex;
     std::vector<ScheduleEntry> m_entries[kLinkCount];
     LinkTarget m_curTarget[kLinkCount];   // what each active link is connected to
@@ -165,7 +175,7 @@ private:
 
     std::string m_ourCallsign;
     char m_module = ' '; // D-Star module
-    bool m_enabled[kLinkCount] = {false, false, false, false, false};
+    bool m_enabled[kLinkCount] = {};
 
     mutable std::mutex m_stateMutex;
     BridgeState m_state = BridgeState::Idle;
@@ -236,13 +246,16 @@ private:
     std::unique_ptr<IPcmLinkClient> m_pcmClient[kLinkCount - kFirstPcmLink];
     RingBuffer<PcmOutboundFrame> m_echoLinkOutQueue{3000};
     RingBuffer<PcmOutboundFrame> m_allStarOutQueue{3000};
+    // DMR rides the same machinery: its 20 ms frames (9 bytes of AMBE) go to the client the same way.
+    std::unique_ptr<IAmbeLinkClient> m_dmrClient;
+    RingBuffer<PcmOutboundFrame> m_dmrOutQueue{3000};
     RingBuffer<PcmOutboundFrame>& PcmQueue(Link link) {
-        return link == Link::EchoLink ? m_echoLinkOutQueue : m_allStarOutQueue;
+        return link == Link::EchoLink ? m_echoLinkOutQueue : (link == Link::AllStar ? m_allStarOutQueue : m_dmrOutQueue);
     }
     std::chrono::steady_clock::time_point m_lastPcmSendTime[kLinkCount - kFirstPcmLink];
-    bool m_pcmSending[kLinkCount - kFirstPcmLink] = {false, false};
+    bool m_pcmSending[kLinkCount - kFirstPcmLink] = {};
     std::chrono::steady_clock::time_point m_pcmLastRx[kLinkCount - kFirstPcmLink];
-    bool m_pcmDeclined[kLinkCount - kFirstPcmLink] = {false, false}; // this stream was not relayed: ignore the rest of it
+    bool m_pcmDeclined[kLinkCount - kFirstPcmLink] = {}; // this stream was not relayed: ignore the rest of it
 
     // ---- who is talking: DMR-ID -> callsign lookup (RadioID.net) ----
     // A DMR-ID source ("3214094") is looked up so the other networks can show

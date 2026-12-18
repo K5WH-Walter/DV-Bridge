@@ -309,7 +309,7 @@ bool EditScheduleEntry(HWND owner, HINSTANCE instance, const wchar_t* networkNam
 
     const bool wantsModule = link == Bridge::Link::DStar || link == Bridge::Link::M17;
     const bool canPick = link == Bridge::Link::M17 || link == Bridge::Link::EchoLink || link == Bridge::Link::AllStar;
-    const wchar_t* hostLabel = link == Bridge::Link::EchoLink ? L"Station:" : (link == Bridge::Link::M17 ? L"Reflector:" : (link == Bridge::Link::AllStar ? L"Node:" : L"Host:"));
+    const wchar_t* hostLabel = link == Bridge::Link::EchoLink ? L"Station:" : (link == Bridge::Link::M17 ? L"Reflector:" : (link == Bridge::Link::AllStar ? L"Node:" : (link == Bridge::Link::Dmr ? L"Talkgroup:" : L"Host:")));
     MakeChild(h, L"BUTTON", L"Link to", BS_GROUPBOX, 8, 372, 454, 76, 0);
     MakeChild(h, L"STATIC", hostLabel, SS_LEFT, 20, 396, 70, 18, 0);
     state.hostEdit = MakeChild(h, L"EDIT", entry.target.host.c_str(), ES_AUTOHSCROLL | WS_TABSTOP, 92, 392, 190, 22, ID_TARGET_HOST, WS_EX_CLIENTEDGE);

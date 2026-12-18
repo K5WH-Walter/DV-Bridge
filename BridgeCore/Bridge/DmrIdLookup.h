@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <mutex>
 #include <string>
@@ -26,8 +27,16 @@ public:
     // Returns the callsign, or an empty string if it could not be resolved.
     std::string Fetch(const std::string& id);
 
+    // The other direction: a callsign's DMR ID (RadioID.net, first match for that callsign). Used
+    // to send a speaker from another network onto DMR as themselves.
+    // Cache only: false if not yet known; true with id 0 = known not to be registered.
+    bool TryGetCachedId(const std::string& callsign, uint32_t& id);
+    // Network lookup (~1.5 s worst case); caches the answer. 0 if not found / no reply.
+    uint32_t FetchId(const std::string& callsign);
+
 private:
     std::mutex m_mutex;
+    std::map<std::string, uint32_t> m_idCache;
     std::map<std::string, std::string> m_cache;
     std::wstring m_filePath;
 };

@@ -13,6 +13,7 @@
 #include "../BridgeCore/Common/Secret.h"
 #include "../BridgeCore/EchoLink/EchoLinkDirectory.h"
 #include "AllStarDialog.h"
+#include "DmrDialog.h"
 #include "EchoLinkDialog.h"
 #include "PickerDialog.h"
 #include "ScheduleDialog.h"
@@ -31,6 +32,7 @@ constexpr UINT WM_APP_STATE = WM_APP + 2;
 constexpr UINT WM_APP_M17_LIST = WM_APP + 3;
 constexpr UINT WM_APP_ECHO_STATUS = WM_APP + 4;
 constexpr UINT WM_APP_ALLSTAR_STATUS = WM_APP + 5;
+constexpr UINT WM_APP_DMR_STATUS = WM_APP + 6;
 
 std::string NarrowAscii(const std::wstring& w) {
     std::string s;
@@ -40,7 +42,7 @@ std::string NarrowAscii(const std::wstring& w) {
 std::wstring WidenAscii(const std::string& s) { return std::wstring(s.begin(), s.end()); }
 
 // Where the controls below the network groups start; the log fills the rest.
-constexpr int kConnectY = 558;
+constexpr int kConnectY = 664;
 constexpr int kLogTop = kConnectY + 66;
 
 MainWindow* g_activeWindowForLogSink = nullptr;
@@ -55,12 +57,14 @@ const wchar_t* StateName(Bridge::BridgeState state) {
         case Bridge::BridgeState::M17Linking: return L"M17 linking...";
         case Bridge::BridgeState::EchoLinkLinking: return L"EchoLink linking...";
         case Bridge::BridgeState::AllStarLinking: return L"AllStar linking...";
+        case Bridge::BridgeState::DmrLinking: return L"DMR linking...";
         case Bridge::BridgeState::BridgeActive: return L"Active (idle)";
         case Bridge::BridgeState::TxFromDStar: return L"Relaying from D-Star";
         case Bridge::BridgeState::TxFromYsf: return L"Relaying from YSF";
         case Bridge::BridgeState::TxFromM17: return L"Relaying from M17";
         case Bridge::BridgeState::TxFromEchoLink: return L"Relaying from EchoLink";
         case Bridge::BridgeState::TxFromAllStar: return L"Relaying from AllStar";
+        case Bridge::BridgeState::TxFromDmr: return L"Relaying from DMR";
         case Bridge::BridgeState::Error: return L"Error";
     }
     return L"Unknown";
@@ -83,9 +87,9 @@ bool MainWindow::Create(HINSTANCE hInstance, int nCmdShow) {
     wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
     RegisterClassExW(&wc);
 
-    m_hwnd = CreateWindowExW(0, kWindowClassName, L"DV-Bridge v" DVB_VERSION_WSTRING L"  -  D-Star / YSF / M17 / EchoLink / AllStar  -  K5WH",
+    m_hwnd = CreateWindowExW(0, kWindowClassName, L"DV-Bridge v" DVB_VERSION_WSTRING L"  -  D-Star / YSF / M17 / DMR / EchoLink / AllStar  -  K5WH",
                               WS_OVERLAPPEDWINDOW,
-                              CW_USEDEFAULT, CW_USEDEFAULT, 740, 1000, nullptr, nullptr, hInstance, this);
+                              CW_USEDEFAULT, CW_USEDEFAULT, 740, 1106, nullptr, nullptr, hInstance, this);
     if (m_hwnd == nullptr) {
         return false;
     }
@@ -168,6 +172,13 @@ LRESULT MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             UpdateStatusLabel(static_cast<Bridge::BridgeState>(wParam));
             return 0;
 
+        case WM_APP_DMR_STATUS: {
+            auto* text = reinterpret_cast<std::wstring*>(lParam);
+            if (m_dmrStatusStatic) SetWindowTextW(m_dmrStatusStatic, text->c_str());
+            delete text;
+            return 0;
+        }
+
         case WM_APP_ALLSTAR_STATUS: {
             auto* text = reinterpret_cast<std::wstring*>(lParam);
             if (m_allStarStatusStatic) SetWindowTextW(m_allStarStatusStatic, text->c_str());
@@ -216,6 +227,10 @@ LRESULT MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 OnScheduleClicked(Bridge::Link::Ysf, L"YSF");
             } else if (LOWORD(wParam) == IDC_SCHEDULE_M17_BUTTON) {
                 OnScheduleClicked(Bridge::Link::M17, L"M17");
+            } else if (LOWORD(wParam) == IDC_SCHEDULE_DMR_BUTTON) {
+                OnScheduleClicked(Bridge::Link::Dmr, L"DMR");
+            } else if (LOWORD(wParam) == IDC_DMR_SETTINGS_BUTTON) {
+                OnDmrSettings();
             } else if (LOWORD(wParam) == IDC_SCHEDULE_ECHO_BUTTON) {
                 OnScheduleClicked(Bridge::Link::EchoLink, L"EchoLink");
             } else if (LOWORD(wParam) == IDC_SCHEDULE_ALLSTAR_BUTTON) {
@@ -338,32 +353,45 @@ void MainWindow::CreateControls(HWND hwnd, HINSTANCE hInstance) {
     label(L"Schedule:", 20, 306, 70, 18, 0);
     m_scheduleButton[2] = button(L"Always", 110, 302, 330, 24, IDC_SCHEDULE_M17_BUTTON);
 
-    // --- EchoLink ---
-    groupBox(L"EchoLink", 10, 344, 700, 100, IDC_ECHO_GROUP);
-    m_echoEnableCheck = checkbox(L"Enabled", 20, 366, 70, 20, IDC_ECHO_ENABLE_CHECK);
-    label(L"Connect to:", 110, 368, 80, 18, 0);
-    m_echoTargetEdit = edit(192, 364, 163, 22, IDC_ECHO_TARGET_EDIT);
-    button(L"Pick...", 362, 363, 60, 24, IDC_ECHO_PICK_BUTTON);
-    label(L"Gain to EchoLink (dB):", 450, 368, 150, 18, 0);
-    m_gainEchoEdit = edit(610, 364, 50, 22, IDC_GAIN_ECHO_EDIT);
+    // --- DMR ---
+    groupBox(L"DMR", 10, 344, 700, 100, IDC_DMR_GROUP);
+    m_dmrEnableCheck = checkbox(L"Enabled", 20, 366, 70, 20, IDC_DMR_ENABLE_CHECK);
+    label(L"Talkgroup:", 110, 368, 80, 18, 0);
+    m_dmrTargetEdit = edit(192, 364, 163, 22, IDC_DMR_TARGET_EDIT);
+    label(L"Gain to DMR (dB):", 450, 368, 150, 18, 0);
+    m_gainDmrEdit = edit(610, 364, 50, 22, IDC_GAIN_DMR_EDIT);
     label(L"Schedule:", 20, 398, 70, 18, 0);
-    m_scheduleButton[3] = button(L"Always", 110, 394, 330, 24, IDC_SCHEDULE_ECHO_BUTTON);
-    button(L"Settings...", 450, 394, 100, 24, IDC_ECHO_SETTINGS_BUTTON);
-    m_echoStatusStatic = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 422, 670, 18, hwnd,
+    m_scheduleButton[5] = button(L"Always", 110, 394, 330, 24, IDC_SCHEDULE_DMR_BUTTON);
+    button(L"Settings...", 450, 394, 100, 24, IDC_DMR_SETTINGS_BUTTON);
+    m_dmrStatusStatic = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 422, 670, 18, hwnd,
+                                         reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_DMR_STATUS)), hInstance, nullptr);
+
+    // --- EchoLink ---
+    groupBox(L"EchoLink", 10, 450, 700, 100, IDC_ECHO_GROUP);
+    m_echoEnableCheck = checkbox(L"Enabled", 20, 472, 70, 20, IDC_ECHO_ENABLE_CHECK);
+    label(L"Connect to:", 110, 474, 80, 18, 0);
+    m_echoTargetEdit = edit(192, 470, 163, 22, IDC_ECHO_TARGET_EDIT);
+    button(L"Pick...", 362, 469, 60, 24, IDC_ECHO_PICK_BUTTON);
+    label(L"Gain to EchoLink (dB):", 450, 474, 150, 18, 0);
+    m_gainEchoEdit = edit(610, 470, 50, 22, IDC_GAIN_ECHO_EDIT);
+    label(L"Schedule:", 20, 504, 70, 18, 0);
+    m_scheduleButton[3] = button(L"Always", 110, 500, 330, 24, IDC_SCHEDULE_ECHO_BUTTON);
+    button(L"Settings...", 450, 500, 100, 24, IDC_ECHO_SETTINGS_BUTTON);
+    m_echoStatusStatic = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 528, 670, 18, hwnd,
                                           reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_ECHO_STATUS)), hInstance, nullptr);
 
     // --- AllStar ---
-    groupBox(L"AllStar", 10, 450, 700, 100, IDC_ALLSTAR_GROUP);
-    m_allStarEnableCheck = checkbox(L"Enabled", 20, 472, 70, 20, IDC_ALLSTAR_ENABLE_CHECK);
-    label(L"Node:", 110, 474, 80, 18, 0);
-    m_allStarTargetEdit = edit(192, 470, 163, 22, IDC_ALLSTAR_TARGET_EDIT);
-    button(L"Pick...", 362, 469, 60, 24, IDC_ALLSTAR_PICK_BUTTON);
-    label(L"Gain to AllStar (dB):", 450, 474, 150, 18, 0);
-    m_gainAllStarEdit = edit(610, 470, 50, 22, IDC_GAIN_ALLSTAR_EDIT);
-    label(L"Schedule:", 20, 504, 70, 18, 0);
-    m_scheduleButton[4] = button(L"Always", 110, 500, 330, 24, IDC_SCHEDULE_ALLSTAR_BUTTON);
-    button(L"Settings...", 450, 500, 100, 24, IDC_ALLSTAR_SETTINGS_BUTTON);
-    m_allStarStatusStatic = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 528, 670, 18, hwnd,
+    groupBox(L"AllStar", 10, 556, 700, 100, IDC_ALLSTAR_GROUP);
+    m_allStarEnableCheck = checkbox(L"Enabled", 20, 578, 70, 20, IDC_ALLSTAR_ENABLE_CHECK);
+    label(L"Node:", 110, 580, 80, 18, 0);
+    m_allStarTargetEdit = edit(192, 576, 163, 22, IDC_ALLSTAR_TARGET_EDIT);
+    button(L"Pick...", 362, 575, 60, 24, IDC_ALLSTAR_PICK_BUTTON);
+    label(L"Gain to AllStar (dB):", 450, 580, 150, 18, 0);
+    m_gainAllStarEdit = edit(610, 576, 50, 22, IDC_GAIN_ALLSTAR_EDIT);
+    label(L"Schedule:", 20, 610, 70, 18, 0);
+    m_scheduleButton[4] = button(L"Always", 110, 606, 330, 24, IDC_SCHEDULE_ALLSTAR_BUTTON);
+    button(L"Settings...", 450, 606, 100, 24, IDC_ALLSTAR_SETTINGS_BUTTON);
+    m_allStarStatusStatic = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 634, 670, 18, hwnd,
                                              reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_ALLSTAR_STATUS)), hInstance, nullptr);
 
     m_connectButton = button(L"Connect", 10, kConnectY, 100, 28, IDC_CONNECT_BUTTON);
@@ -514,12 +542,13 @@ void MainWindow::LoadConfig() {
     SetEditText(m_gainM17Edit, m_config->GetString(L"Audio", L"GainToM17Db", L"0"));
     SetEditText(m_gainEchoEdit, m_config->GetString(L"Audio", L"GainToEchoLinkDb", L"0"));
     SetEditText(m_gainAllStarEdit, m_config->GetString(L"Audio", L"GainToAllStarDb", L"0"));
+    SetEditText(m_gainDmrEdit, m_config->GetString(L"Audio", L"GainToDmrDb", L"0"));
     auto setCheck = [&](HWND box, bool on) { SendMessageW(box, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0); };
     setCheck(m_dstarEnableCheck, m_config->GetInt(L"Bridge", L"DStarEnabled", 1) != 0);
     setCheck(m_ysfEnableCheck, m_config->GetInt(L"Bridge", L"YsfEnabled", 1) != 0);
     setCheck(m_m17EnableCheck, m_config->GetInt(L"Bridge", L"M17Enabled", 1) != 0);
     {
-        static const wchar_t* kNames[Bridge::kLinkCount] = {L"DStar", L"Ysf", L"M17", L"EchoLink", L"AllStar"};
+        static const wchar_t* kNames[Bridge::kLinkCount] = {L"DStar", L"Ysf", L"M17", L"EchoLink", L"AllStar", L"Dmr"};
         for (int i = 0; i < Bridge::kLinkCount; ++i) {
             m_entries[i].clear();
             const std::wstring base = kNames[i];
@@ -541,6 +570,7 @@ void MainWindow::LoadConfig() {
     }
     LoadEchoLinkConfig();
     LoadAllStarConfig();
+    LoadDmrConfig();
     RefreshScheduleButtons();
     PopulateM17Reflectors(m_config->GetString(L"M17", L"Reflector", L"M17-555"));
     std::wstring m17Module = m_config->GetString(L"M17", L"Module", L"A");
@@ -562,14 +592,16 @@ void MainWindow::SaveConfig() {
     m_config->SetString(L"Audio", L"GainToM17Db", GetEditText(m_gainM17Edit));
     m_config->SetString(L"Audio", L"GainToEchoLinkDb", GetEditText(m_gainEchoEdit));
     m_config->SetString(L"Audio", L"GainToAllStarDb", GetEditText(m_gainAllStarEdit));
+    m_config->SetString(L"Audio", L"GainToDmrDb", GetEditText(m_gainDmrEdit));
     SaveEchoLinkConfig();
     SaveAllStarConfig();
+    SaveDmrConfig();
     auto isChecked = [&](HWND box) { return SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1 : 0; };
     m_config->SetInt(L"Bridge", L"DStarEnabled", isChecked(m_dstarEnableCheck));
     m_config->SetInt(L"Bridge", L"YsfEnabled", isChecked(m_ysfEnableCheck));
     m_config->SetInt(L"Bridge", L"M17Enabled", isChecked(m_m17EnableCheck));
     {
-        static const wchar_t* kNames[Bridge::kLinkCount] = {L"DStar", L"Ysf", L"M17", L"EchoLink", L"AllStar"};
+        static const wchar_t* kNames[Bridge::kLinkCount] = {L"DStar", L"Ysf", L"M17", L"EchoLink", L"AllStar", L"Dmr"};
         for (int i = 0; i < Bridge::kLinkCount; ++i) {
             const std::wstring base = kNames[i];
             m_config->SetInt(L"Schedule", (base + L"Count").c_str(), static_cast<int>(m_entries[i].size()));
@@ -615,6 +647,40 @@ void MainWindow::SaveEchoLinkConfig() {
     m_config->SetString(L"EchoLink", L"ProxyHost", WidenAscii(e.proxyHost));
     m_config->SetInt(L"EchoLink", L"ProxyPort", e.proxyPort);
     m_config->SetString(L"EchoLink", L"ProxyPassword", WidenAscii(Bridge::Secret::Protect(e.proxyPassword)));
+}
+
+void MainWindow::LoadDmrConfig() {
+    Bridge::Dmr::Settings& d = m_dmrSettings;
+    SendMessageW(m_dmrEnableCheck, BM_SETCHECK, m_config->GetInt(L"DMR", L"Enabled", 0) ? BST_CHECKED : BST_UNCHECKED, 0);
+    SetEditText(m_dmrTargetEdit, m_config->GetString(L"DMR", L"Talkgroup", L"91"));
+    d.network = NarrowAscii(m_config->GetString(L"DMR", L"Network", L"TGIF"));
+    d.master = NarrowAscii(m_config->GetString(L"DMR", L"Master", L""));
+    d.port = static_cast<uint16_t>(m_config->GetInt(L"DMR", L"Port", 62031));
+    d.ownerId = static_cast<uint32_t>(m_config->GetInt(L"DMR", L"DmrId", 0));
+    d.suffix = m_config->GetInt(L"DMR", L"Suffix", 0);
+    d.password = Bridge::Secret::Unprotect(NarrowAscii(m_config->GetString(L"DMR", L"Password", L"")));
+    d.slot = m_config->GetInt(L"DMR", L"Slot", 2) == 1 ? 1 : 2;
+    d.colorCode = m_config->GetInt(L"DMR", L"ColorCode", 1);
+    d.options = NarrowAscii(m_config->GetString(L"DMR", L"Options", L""));
+}
+
+void MainWindow::SaveDmrConfig() {
+    const Bridge::Dmr::Settings& d = m_dmrSettings;
+    m_config->SetInt(L"DMR", L"Enabled", SendMessageW(m_dmrEnableCheck, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1 : 0);
+    m_config->SetString(L"DMR", L"Talkgroup", GetEditText(m_dmrTargetEdit));
+    m_config->SetString(L"DMR", L"Network", WidenAscii(d.network));
+    m_config->SetString(L"DMR", L"Master", WidenAscii(d.master));
+    m_config->SetInt(L"DMR", L"Port", d.port);
+    m_config->SetInt(L"DMR", L"DmrId", static_cast<int>(d.ownerId));
+    m_config->SetInt(L"DMR", L"Suffix", d.suffix);
+    m_config->SetString(L"DMR", L"Password", WidenAscii(Bridge::Secret::Protect(d.password)));
+    m_config->SetInt(L"DMR", L"Slot", d.slot);
+    m_config->SetInt(L"DMR", L"ColorCode", d.colorCode);
+    m_config->SetString(L"DMR", L"Options", WidenAscii(d.options));
+}
+
+void MainWindow::OnDmrSettings() {
+    if (EditDmrSettings(m_hwnd, m_hInstance, m_dmrSettings)) SaveConfig();
 }
 
 void MainWindow::LoadAllStarConfig() {
@@ -817,8 +883,9 @@ void MainWindow::OnConnectClicked() {
     const bool m17On = isChecked(m_m17EnableCheck);
     const bool echoOn = isChecked(m_echoEnableCheck);
     const bool allStarOn = isChecked(m_allStarEnableCheck);
+    const bool dmrOn = isChecked(m_dmrEnableCheck);
 
-    if ((dstarOn ? 1 : 0) + (ysfOn ? 1 : 0) + (m17On ? 1 : 0) + (echoOn ? 1 : 0) + (allStarOn ? 1 : 0) < 2) {
+    if ((dstarOn ? 1 : 0) + (ysfOn ? 1 : 0) + (m17On ? 1 : 0) + (echoOn ? 1 : 0) + (allStarOn ? 1 : 0) + (dmrOn ? 1 : 0) < 2) {
         MessageBoxW(m_hwnd, L"Enable at least two networks - a bridge needs two sides.",
                     L"Nothing to bridge", MB_OK | MB_ICONINFORMATION);
         return;
@@ -861,6 +928,21 @@ void MainWindow::OnConnectClicked() {
         return;
     }
 
+    if (dmrOn) {
+        std::wstring tg = GetEditText(m_dmrTargetEdit);
+        bool tgOk = !tg.empty() && tg.size() <= 8;
+        for (wchar_t ch : tg) tgOk = tgOk && ch >= L'0' && ch <= L'9';
+        if (m_dmrSettings.ownerId == 0 || m_dmrSettings.master.empty() || m_dmrSettings.password.empty()) {
+            MessageBoxW(m_hwnd, L"DMR needs the network, your DMR ID and the password - click Settings... in the DMR box.",
+                        L"DMR", MB_OK | MB_ICONWARNING);
+            return;
+        }
+        if (!tgOk) {
+            MessageBoxW(m_hwnd, L"Enter the DMR talkgroup number to link to (digits only).", L"DMR", MB_OK | MB_ICONWARNING);
+            return;
+        }
+    }
+
     SaveConfig();
 
     Bridge::BridgeSettings settings;
@@ -873,6 +955,8 @@ void MainWindow::OnConnectClicked() {
     settings.m17Enabled = m17On;
     settings.echoLinkEnabled = echoOn;
     settings.allStarEnabled = allStarOn;
+    settings.dmrEnabled = dmrOn;
+    settings.dmrTarget = NarrowAscii(GetEditText(m_dmrTargetEdit));
     settings.allStarTarget = NarrowAscii(GetEditText(m_allStarTargetEdit));
     for (int i = 0; i < Bridge::kLinkCount; ++i) settings.entries[i] = ResolvedEntries(static_cast<Bridge::Link>(i));
     settings.echoLinkTarget = NarrowAscii(GetEditText(m_echoTargetEdit));
@@ -885,7 +969,8 @@ void MainWindow::OnConnectClicked() {
     }
 
     Bridge::Logger::Instance().Info(L"Opening dongle on " + comPort + L"...");
-    m_dongle.SetMode1Enabled(SendMessageW(m_mode1Check, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    // DMR audio uses the same vocoder profile as YSF V/D Mode 1, so DMR switches that chip on too.
+    m_dongle.SetMode1Enabled(SendMessageW(m_mode1Check, BM_GETCHECK, 0, 0) == BST_CHECKED || dmrOn);
     if (!m_dongle.Open(comPort)) {
         Bridge::Logger::Instance().Error(L"Dongle open failed: " + m_dongle.LastError());
         return;
@@ -904,6 +989,13 @@ void MainWindow::OnConnectClicked() {
         Bridge::EchoLink::Settings echo = m_echoSettings;
         echo.target = NarrowAscii(GetEditText(m_echoTargetEdit));
         m_engine->SetPcmClient(Bridge::Link::EchoLink, std::make_unique<Bridge::EchoLink::EchoLinkClient>(echo));
+    }
+    if (dmrOn) {
+        Bridge::Dmr::Settings dmr = m_dmrSettings;
+        dmr.callsign = NarrowAscii(callsignW);
+        dmr.repeaterId = dmr.suffix > 0 ? dmr.ownerId * 100 + static_cast<uint32_t>(dmr.suffix) : dmr.ownerId;
+        dmr.defaultTalkgroup = NarrowAscii(GetEditText(m_dmrTargetEdit));
+        m_engine->SetDmrClient(std::make_unique<Bridge::Dmr::DmrClient>(dmr));
     }
     if (allStarOn) {
         Bridge::AllStar::Settings allStar = m_allStarSettings;
@@ -925,18 +1017,20 @@ void MainWindow::OnConnectClicked() {
         double gainToM17 = _wtof(GetEditText(m_gainM17Edit).c_str());
         double gainToEcho = _wtof(GetEditText(m_gainEchoEdit).c_str());
         double gainToAllStar = _wtof(GetEditText(m_gainAllStarEdit).c_str());
-        m_engine->SetGainsDb(gainToDStar, gainToYsf, gainToM17, gainToEcho, gainToAllStar);
+        double gainToDmr = _wtof(GetEditText(m_gainDmrEdit).c_str());
+        m_engine->SetGainsDb(gainToDStar, gainToYsf, gainToM17, gainToEcho, gainToAllStar, gainToDmr);
         Bridge::Logger::Instance().Info(L"Audio gain: to D-Star " + std::to_wstring(gainToDStar) + L" dB, to YSF " +
                                          std::to_wstring(gainToYsf) + L" dB, to M17 " + std::to_wstring(gainToM17) +
                                          L" dB");
     }
 
     m_running = true;
-    m_tickThread = std::thread([this, echoOn, allStarOn] {
+    m_tickThread = std::thread([this, echoOn, allStarOn, dmrOn] {
         Bridge::BridgeState lastState = Bridge::BridgeState::Idle;
-        std::wstring lastEchoText, lastAllStarText;
+        std::wstring lastEchoText, lastAllStarText, lastDmrText;
         auto lastEchoCheck = std::chrono::steady_clock::now();
         auto lastAllStarCheck = lastEchoCheck;
+        auto lastDmrCheck = lastEchoCheck;
         while (m_running.load()) {
             m_engine->Tick();
             if (echoOn && std::chrono::steady_clock::now() - lastEchoCheck > std::chrono::seconds(1)) {
@@ -953,6 +1047,14 @@ void MainWindow::OnConnectClicked() {
                 if (text != lastAllStarText) {
                     lastAllStarText = text;
                     PostMessageW(m_hwnd, WM_APP_ALLSTAR_STATUS, 0, reinterpret_cast<LPARAM>(new std::wstring(L"AllStar: " + text)));
+                }
+            }
+            if (dmrOn && std::chrono::steady_clock::now() - lastDmrCheck > std::chrono::seconds(1)) {
+                lastDmrCheck = std::chrono::steady_clock::now();
+                std::wstring text = m_engine->PcmStatusText(Bridge::Link::Dmr);
+                if (text != lastDmrText) {
+                    lastDmrText = text;
+                    PostMessageW(m_hwnd, WM_APP_DMR_STATUS, 0, reinterpret_cast<LPARAM>(new std::wstring(L"DMR: " + text)));
                 }
             }
             Bridge::BridgeState state = m_engine->GetState();

@@ -1,6 +1,7 @@
 #include "DmrIdLookup.h"
 
 #include <windows.h>
+#include <cwchar>
 #include <winhttp.h>
 
 #include "../Common/IniConfig.h"
@@ -29,6 +30,32 @@ std::string ParseCallsign(const std::string& body) {
         if (!((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '/')) return {};
     }
     return cs;
+}
+
+// First "id":N of the "results" list in the API's reply (0 if none).
+uint32_t ParseFirstId(const std::string& body) {
+    size_t pos = body.find("\"results\"");
+    if (pos == std::string::npos) return 0;
+    pos = body.find("\"id\":", pos);
+    if (pos == std::string::npos) return 0;
+    pos += 5;
+    while (pos < body.size() && body[pos] == ' ') ++pos;
+    unsigned long long v = 0;
+    int digits = 0;
+    while (pos < body.size() && body[pos] >= '0' && body[pos] <= '9' && digits < 10) {
+        v = v * 10 + static_cast<unsigned>(body[pos] - '0');
+        ++pos;
+        ++digits;
+    }
+    return (digits >= 4 && v > 0 && v <= 0xFFFFFFFFull) ? static_cast<uint32_t>(v) : 0;
+}
+
+bool SafeCallsign(const std::string& cs) {
+    if (cs.size() < 3 || cs.size() > 8) return false;
+    for (char ch : cs) {
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'))) return false;
+    }
+    return true;
 }
 
 std::string HttpGet(const std::wstring& host, const std::wstring& path) {
@@ -114,6 +141,43 @@ std::string DmrIdLookup::Fetch(const std::string& id) {
         Logger::Instance().Warning(L"DMR ID lookup for " + Widen(id) + L" failed (no/slow network reply)");
     }
     return callsign;
+}
+
+bool DmrIdLookup::TryGetCachedId(const std::string& callsign, uint32_t& id) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    auto it = m_idCache.find(callsign);
+    if (it != m_idCache.end()) {
+        id = it->second;
+        return true;
+    }
+    IniConfig ini(m_filePath);
+    std::wstring stored = ini.GetString(L"DmrCalls", Widen(callsign), L"");
+    if (!stored.empty()) {
+        id = static_cast<uint32_t>(std::wcstoul(stored.c_str(), nullptr, 10));
+        m_idCache[callsign] = id;
+        return true;
+    }
+    return false;
+}
+
+uint32_t DmrIdLookup::FetchId(const std::string& callsign) {
+    if (!SafeCallsign(callsign)) return 0;
+    std::string body = HttpGet(L"radioid.net", L"/api/dmr/user/?callsign=" + Widen(callsign));
+    const uint32_t id = ParseFirstId(body);
+
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (id) {
+        m_idCache[callsign] = id;
+        IniConfig ini(m_filePath);
+        ini.SetString(L"DmrCalls", Widen(callsign), std::to_wstring(id));
+        Logger::Instance().Info(L"DMR ID of " + Widen(callsign) + L" = " + std::to_wstring(id) + L" (RadioID.net)");
+    } else if (!body.empty()) {
+        m_idCache[callsign] = 0; // the lookup worked but the callsign has no DMR ID: don't ask again this run
+        Logger::Instance().Info(L"No DMR ID found for " + Widen(callsign) + L" on RadioID.net");
+    } else {
+        Logger::Instance().Warning(L"DMR ID lookup for " + Widen(callsign) + L" failed (no/slow network reply)");
+    }
+    return id;
 }
 
 } // namespace Bridge
