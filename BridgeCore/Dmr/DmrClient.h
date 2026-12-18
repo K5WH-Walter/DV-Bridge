@@ -100,6 +100,10 @@ private:
         uint32_t stream = 0;
         uint8_t seq = 0;
         int burstN = 0;
+        bool primed = false;       // the cushion of frames has built up and the burst clock is running
+        int bursts = 0;            // statistics for the log line at the end of a call
+        int underruns = 0;
+        long long worstLateMs = 0;
         std::deque<AmbeFrame> frames;
         std::chrono::steady_clock::time_point next;
         std::chrono::steady_clock::time_point lastFrame;

@@ -4,7 +4,7 @@
 // executable's file properties all follow.
 #define DVB_VERSION_MAJOR 1
 #define DVB_VERSION_MINOR 3
-#define DVB_VERSION_PATCH 0
+#define DVB_VERSION_PATCH 1
 
 #define DVB_STRINGIFY_(x) #x
 #define DVB_STRINGIFY(x) DVB_STRINGIFY_(x)

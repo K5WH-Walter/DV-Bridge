@@ -79,6 +79,7 @@ void Put24(uint8_t* p, uint32_t v) {
 
 constexpr size_t kDmrdLength = 55;
 constexpr size_t kMaxQueuedFrames = 3000;
+constexpr size_t kPrimeFrames = 6; // frames (20 ms each) queued before the burst clock starts
 
 } // namespace
 
@@ -388,6 +389,10 @@ void DmrClient::BeginTransmit(const std::string& caller) {
     m_tx.stream = RandomStreamId();
     m_tx.seq = 0;
     m_tx.burstN = 0;
+    m_tx.primed = false;
+    m_tx.bursts = 0;
+    m_tx.underruns = 0;
+    m_tx.worstLateMs = 0;
     m_tx.frames.clear();
     m_tx.caller = caller;
     m_tx.next = steady_clock::now();
@@ -457,8 +462,26 @@ void DmrClient::TickTransmit(steady_clock::time_point now) {
     }
 
     const CallBuilder builder(m_tx.src, m_talkgroup, m_settings.colorCode);
+    // Start the burst clock only once a small cushion (two bursts = 120 ms) of audio has built up, so a little
+    // jitter in the arriving frames doesn't leave gaps in the stream the far end has to play out.
+    if (!m_tx.primed) {
+        if (m_tx.frames.size() < kPrimeFrames && !(m_tx.ending && !m_tx.frames.empty())) {
+            if (m_tx.ending && m_tx.frames.empty()) {
+                // fall through: nothing left, send the terminator
+            } else {
+                m_tx.next = now;
+                return;
+            }
+        }
+        m_tx.primed = true;
+        m_tx.next = now;
+    }
+
     for (int guard = 0; guard < 4 && now >= m_tx.next; ++guard) {
         if (m_tx.frames.size() >= 3 || (m_tx.ending && !m_tx.frames.empty())) {
+            const long long lateMs = std::chrono::duration_cast<milliseconds>(now - m_tx.next).count();
+            if (lateMs > m_tx.worstLateMs) m_tx.worstLateMs = lateMs;
+            ++m_tx.bursts;
             AmbeFrame frames[3];
             for (int i = 0; i < 3; ++i) {
                 if (!m_tx.frames.empty()) {
@@ -475,9 +498,13 @@ void DmrClient::TickTransmit(steady_clock::time_point now) {
         } else if (m_tx.ending) {
             SendBurst(0x20 | 2, builder.Terminator());
             m_tx.active = false;
-            Logger::Instance().Info(L"DMR TX end");
+            Logger::Instance().Info(L"DMR TX end: " + std::to_wstring(m_tx.bursts) + L" bursts, " +
+                                    std::to_wstring(m_tx.underruns) + L" underruns, worst lateness " +
+                                    std::to_wstring(m_tx.worstLateMs) + L" ms");
             return;
         } else {
+            ++m_tx.underruns; // the next burst is due but the audio hasn't arrived yet
+            m_tx.primed = false; // build the cushion up again before carrying on
             break;
         }
     }
